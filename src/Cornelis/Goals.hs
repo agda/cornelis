@@ -9,8 +9,9 @@ import           Cornelis.Offsets
 import           Cornelis.Types
 import           Cornelis.Utils
 import           Cornelis.Vim
-import           Data.Foldable (toList, fold)
+import           Data.Foldable (toList, fold, traverse_)
 import           Data.List
+import           Data.Map (Map)
 import qualified Data.Map as M
 import           Data.Maybe
 import           Data.Ord
@@ -176,4 +177,25 @@ replaceQuestion = T.unwords . fmap go . T.words
       case T.dropWhileEnd (== ')') x of
         "?" -> "{! !}" <> T.drop 1 x
         _ -> x
+
+------------------------------------------------------------------------------
+-- | Place virtual text for all goals.
+placeAllGoalsVirtualText :: Buffer -> [GoalInfo (InteractionPoint Identity)] ->
+  Neovim CornelisEnv ()
+placeAllGoalsVirtualText b goals = do
+  ns <- asks ce_namespace
+  traverse_ (setExtmark ns) $ zip [0..] goals
+  where
+    extmarkOpts :: Integer -> Map Text Object
+    extmarkOpts n = M.fromList [
+        ("virt_text_pos",toObject @Text "inline")
+      , ("virt_text", toObject @[(Text,Text)] [(T.pack . show $ n,"CornelisHole")])
+      , ("virt_text_repeat_linebreak", toObject False)
+      ]
+    setExtmark :: Int64 -> (Integer,GoalInfo (InteractionPoint Identity)) ->
+      Neovim CornelisEnv Int64
+    setExtmark ns (n,gpos) = do
+      Pos {p_line = l,p_col = c} <- vimify b . iEnd . ip_interval' . gi_ip $ gpos
+      nvim_buf_set_extmark b ns (fromZeroIndexed l) (fromZeroIndexed c)
+        (extmarkOpts n)
 
